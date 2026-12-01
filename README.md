@@ -90,12 +90,12 @@ This Android app pairs directly with **`antigravity-remote-cli`** running on you
 
 ## Getting Started
 
-### 1. Start the PC Companion CLI
+### 1. Start the PC Companion CLI (`v1.2.0+`)
 Install and run [`antigravity-remote-cli`](https://www.npmjs.com/package/antigravity-remote-cli) on your host PC:
 
 ```bash
 npm install -g antigravity-remote-cli
-ag-remote start --tunnel
+ag-remote tunnel
 ```
 
 ### 2. Build the Android App
@@ -125,6 +125,19 @@ Contributions are **warmly welcome**! Whether it's fixing a bug, polishing Jetpa
 5. Open a **Pull Request** with a clear description (and screenshots if UI-related).
 
 Found a bug or have a feature idea? Feel free to open an **Issue**!
+
+---
+
+## FAQ
+
+**How do I pair my phone with my PC?**  
+Run `ag-remote tunnel` (or `ag-remote start --tunnel`) on your PC and scan **`[QR 1]`** inside the Android app's QR scanner.
+
+**Does it work over mobile data (outside home Wi-Fi)?**  
+Yes. Using Cloudflare Quick Tunnel (`ag-remote tunnel`) or Tailscale Funnel (`ag-remote funnel`), you can control your PC IDE from anywhere, and Nostr E2EE keeps your tunnel URL synced automatically if it rotates.
+
+**Do I need to open router ports?**  
+No. Cloudflare Tunnel, Tailscale Funnel, and Tailscale Mesh VPN work without any manual port forwarding.
 
 ---
 
