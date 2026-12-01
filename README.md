@@ -26,6 +26,7 @@ A **100% native Android companion app** built with **Kotlin, Jetpack Compose, an
 
 This Android app pairs directly with **`antigravity-remote-cli`** running on your Windows, macOS, or Linux PC:
 
+- **Download Latest Android APK:** [Download antigravity-remote-android.apk](https://github.com/MD-ELIUS/antigravity-remote-android/releases/latest/download/antigravity-remote-android.apk)
 - **npm Package:** https://www.npmjs.com/package/antigravity-remote-cli
 - **CLI GitHub Repository:** https://github.com/MD-ELIUS/antigravity-remote-cli
 
@@ -38,27 +39,30 @@ This Android app pairs directly with **`antigravity-remote-cli`** running on you
 - **Direct Endpoint Fallback + Nostr E2EE Sync:** Immediately connects using `tunnelUrl` / `funnelUrl` / `localUrl` / `tailscaleUrl` when present in the QR payload, and syncs future URL rotations in the background via encrypted Nostr relays.
 - **Encrypted Storage (`EncryptedSharedPreferences`):** API keys, pairing secrets, and profiles are stored encrypted on-device.
 - **Custom PC Naming:** Rename any paired PC (e.g., *Home PC*, *Office Laptop*) with a lock (`isCustomName`) so tunnel subdomain rotations never overwrite your custom name.
-- **Built-in A–Z Setup Guide:** Accessible directly from the Home screen with copyable CLI commands and quick links.
+- **Built-in A–Z Setup Guide & Contact Screen:** Access step-by-step setup instructions (with copyable CLI commands) and a dedicated **Contact** page (`mdelius.nfs@gmail.com`) directly from the Home screen.
 
 ### 2. Antigravity Desktop-Style IDE Chat
-- **Unified Full-Width Composer:** Auto-expanding prompt input with left **Attach (`📎`)**, center **Model & Thinking Level** (`High` / `Medium` / `Low`) picker, and right **Voice Input (`🎤`)** + **Send / Red Stop** toggle button.
+- **Unified Full-Width Composer:** Auto-expanding prompt input with left **Attach (`📎`)**, center **Model, Thinking Level (`High` / `Medium` / `Low`) & API Quota (`5h` / `Weekly`)** picker, and right **Voice Input (`🎤`)** + Antigravity-style **Up-Arrow Send (`↑`) / Red Stop** toggle button.
+- **Queued Messages Box:** Queue follow-up prompts while Antigravity is working, with **Edit (`✏️`)**, **Force Execute (`⚡`)**, and **Delete (`🗑️`)** controls plus automatic sequential execution.
+- **Real-Time `Accept`, `Reject` & `Stop` Sync:** Live `pendingActions` syncing from the desktop IDE DOM automatically highlights `Accept`/`Reject` when changes await review and switches the send button to a **Red `Stop`** button whenever the agent is executing—whether started from your PC or phone.
+- **Manual Chat Refresh & Instant Re-Entry Cache:** Locally caches recent chat messages per PC for instant display on re-entry, plus a dedicated **Refresh** pill right beside the **Alert** toggle.
 - **Step-by-Step Agent Reply UI:** Separates user prompts from agent working steps (`Thought for ...`, `Analyzed`, `Edited`, `Ran`, etc.), renders collapsible thinking pills, syntax-styled code blocks with one-tap copy, changed-files badges, and one-tap **Copy Reply** on every assistant card.
-- **Instant Re-Entry Cache:** Locally caches recent chat messages per PC so exiting and re-entering a PC dashboard displays the conversation immediately while live WebSocket updates sync.
 - **Persistent Task Completion Alerts:** Toggle **Alert On** (persisted in local storage) to receive high-priority Android push notifications with sound—even when the app is in the background—as soon as Antigravity finishes executing a task, and tap the notification to jump straight back into the app.
 
 ### 3. Live Screen Mirror
 - **Real-Time IDE Mirror (`GET /api/screenshot`):** View your live desktop Antigravity IDE window right inside the app.
 - **Landscape Rotation & Pinch-to-Zoom:** Rotate to landscape without losing screen state, pinch-to-zoom (`1x`–`5x`) and pan smoothly, reset zoom in one tap, forward taps (`POST /api/click`), and scroll remotely (`POST /api/scroll`).
 
-### 4. Dedicated Git Tab
-- **PC Folder Browser (`GET /api/fs/list` & `POST /api/projects/open`):** Browse Windows drives and host directories with `git` repo badges and switch the active Antigravity workspace from either **IDE Chat**, **Git**, or **Terminal**.
+### 4. Dedicated Git Tab & Smart Workspace Sync
+- **PC Folder Browser (`GET /api/fs/list` & `POST /api/projects/open`):** Browse Windows drives and host directories with `git` repo badges, switch workspaces from **IDE Chat**, **Git**, or **Terminal**, and automatically restore your last active project folder after PC restarts.
+- **Unaccepted IDE Changes Protection:** Prompts with **Save & Switch**, **Don't Save**, or **Cancel** when switching folders only if Antigravity IDE has unaccepted changes (`hasPendingIdeReview`), avoiding unnecessary popups for normal git-tracked edits.
 - **Syntax-Highlighted Diff Viewer:** Inspect unified diffs with green `+` lines, red `-` lines, cyan `@@ ... @@` hunk headers, line numbers, and horizontal scrolling.
 - **Git Console & Quick Chips:** Run `git status`, `git pull`, `git add .`, `git commit -m ""` (prefill), `git push`, `git diff`, or `git log -n 5 --oneline` in one tap.
 
 ### 5. System & Direct Daemon Terminal
 - **Real-Time Daemon (`4000`) & Main Server (`4001`) Control:** Live status polling with dynamic **`Stop Server` / `Start Server`** toggle, **`Restart`**, CPU/RAM health bars, and 2-step PC shutdown confirmation.
 - **Direct Daemon Terminal:** Streams live `stdout`/`stderr` via SSE (`GET /api/terminal/stream`) and `POST /api/terminal/input` scoped to your active PC folder, with **clickable `http://` / `https://` hyperlinks**, `Ctrl+C` interrupt, command history, and CLI quick chips (bare `ag-remote` automatically starts with `--tunnel`).
-- **Developer-Grade Dark & Light Themes:** Strict `#0D1117` Dark and `#F8FAFC` Light themes persisted locally and toggled from the top-right app bar.
+- **Developer-Grade Dark & Light Themes:** Strict `#0D1117` Dark and `#F8FAFC` Light themes persisted locally and toggled from the top-right app bar, paired with a full-width bottom navigation bar.
 
 ---
 
@@ -74,7 +78,7 @@ This Android app pairs directly with **`antigravity-remote-cli`** running on you
   - `domain/` — `PcProfile`, `PairingParser`
   - `network/` — `RemoteApiClient`, `NostrSignalingClient`, `ApiDtos`
   - `ssh/` — `SshManager` (optional fallback)
-  - `ui/home/` — `HomeScreen`, `HomeViewModel`, `SetupGuideScreen`
+  - `ui/home/` — `HomeScreen`, `HomeViewModel`, `SetupGuideScreen`, `ContactScreen`
   - `ui/scanner/` — `QrScannerScreen`
   - `ui/dashboard/` — `DashboardScreen`, `DashboardViewModel`, `IdeChatScreen`, `GitScreen`, `SystemControlScreen`, `TerminalScreen`
   - `ui/components/` — `FolderBrowserSheet`, `LiveScreenDialog`, `MarkdownMessageText`, `SshConfigDialog`
@@ -121,6 +125,12 @@ Contributions are **warmly welcome**! Whether it's fixing a bug, polishing Jetpa
 5. Open a **Pull Request** with a clear description (and screenshots if UI-related).
 
 Found a bug or have a feature idea? Feel free to open an **Issue**!
+
+---
+
+## Contact
+
+For support, feedback, or questions, email **`mdelius.nfs@gmail.com`** (also accessible in-app via the **Contact** button on the Home screen).
 
 ---
 

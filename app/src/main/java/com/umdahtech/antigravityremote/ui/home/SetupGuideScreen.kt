@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.umdahtech.antigravityremote.BuildConfig
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -189,6 +190,18 @@ fun SetupGuideScreen(onBack: () -> Unit) {
                         onCopy = { copyText("GitHub URL", "https://github.com/MD-ELIUS/antigravity-remote-cli") }
                     )
                 }
+            }
+
+            item {
+                Text(
+                    text = "Antigravity Remote · v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                )
             }
         }
     }

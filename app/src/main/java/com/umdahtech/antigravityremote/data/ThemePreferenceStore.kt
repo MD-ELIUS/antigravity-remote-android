@@ -46,6 +46,15 @@ class ThemePreferenceStore(context: Context) {
         prefs.edit().putString("$KEY_CHAT_CACHE_PREFIX$profileId", json).apply()
     }
 
+    fun getLastActiveCwd(profileId: String): String =
+        prefs.getString("$KEY_LAST_CWD_PREFIX$profileId", "").orEmpty()
+
+    fun saveLastActiveCwd(profileId: String, cwd: String) {
+        if (cwd.isNotBlank()) {
+            prefs.edit().putString("$KEY_LAST_CWD_PREFIX$profileId", cwd).apply()
+        }
+    }
+
     private fun loadMode(): ThemeMode {
         val raw = prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.name)
         return runCatching { ThemeMode.valueOf(raw ?: ThemeMode.DARK.name) }
@@ -57,5 +66,6 @@ class ThemePreferenceStore(context: Context) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_TASK_ALERT = "task_alert_enabled"
         private const val KEY_CHAT_CACHE_PREFIX = "chat_cache_"
+        private const val KEY_LAST_CWD_PREFIX = "last_cwd_"
     }
 }

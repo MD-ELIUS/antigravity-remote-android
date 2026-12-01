@@ -37,12 +37,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -56,7 +60,11 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -105,6 +113,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.umdahtech.antigravityremote.network.ChatMessageDto
+import com.umdahtech.antigravityremote.network.ModelDetailDto
 import com.umdahtech.antigravityremote.network.WsConnectionState
 import com.umdahtech.antigravityremote.ui.components.FolderBrowserSheet
 import com.umdahtech.antigravityremote.ui.components.MarkdownMessageText
@@ -318,6 +327,33 @@ fun IdeChatScreen(
                         }
                     }
 
+                    // Manual Chat Refresh Button before Alert button
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.clickable { viewModel.refreshChatAndWindows() }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh Chat",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Refresh",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
                     // Toggleable Task Completion Alert Button
                     Surface(
                         color = if (state.isTaskAlertEnabled) {
@@ -462,7 +498,8 @@ fun IdeChatScreen(
 
         SnackbarHost(hostState = snackbarHostState)
 
-        // Quick IDE Action Chips
+        // Quick IDE Action Chips (Accept & Reject highlighted only when IDE has pending review changes)
+        val hasPendingChanges = state.hasPendingIdeReview
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -472,13 +509,63 @@ fun IdeChatScreen(
         ) {
             AssistChip(
                 onClick = { viewModel.performAction("accept") },
-                label = { Text("Accept") },
-                leadingIcon = { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                label = {
+                    Text(
+                        text = "Accept",
+                        fontWeight = if (hasPendingChanges) FontWeight.Bold else FontWeight.Normal
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = if (hasPendingChanges) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                colors = if (hasPendingChanges) {
+                    AssistChipDefaults.assistChipColors(
+                        containerColor = Color(0xFF10B981).copy(alpha = 0.16f),
+                        labelColor = Color(0xFF10B981)
+                    )
+                } else {
+                    AssistChipDefaults.assistChipColors()
+                },
+                border = if (hasPendingChanges) {
+                    BorderStroke(1.dp, Color(0xFF10B981))
+                } else {
+                    AssistChipDefaults.assistChipBorder(enabled = true)
+                }
             )
             AssistChip(
                 onClick = { viewModel.performAction("reject") },
-                label = { Text("Reject") },
-                leadingIcon = { Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                label = {
+                    Text(
+                        text = "Reject",
+                        fontWeight = if (hasPendingChanges) FontWeight.Bold else FontWeight.Normal
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = if (hasPendingChanges) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                colors = if (hasPendingChanges) {
+                    AssistChipDefaults.assistChipColors(
+                        containerColor = Color(0xFFEF4444).copy(alpha = 0.14f),
+                        labelColor = Color(0xFFEF4444)
+                    )
+                } else {
+                    AssistChipDefaults.assistChipColors()
+                },
+                border = if (hasPendingChanges) {
+                    BorderStroke(1.dp, Color(0xFFEF4444))
+                } else {
+                    AssistChipDefaults.assistChipBorder(enabled = true)
+                }
             )
             AssistChip(
                 onClick = { viewModel.performAction("stop") },
@@ -494,6 +581,23 @@ fun IdeChatScreen(
                 onClick = { viewModel.performAction("new-chat") },
                 label = { Text("New Chat") },
                 leadingIcon = { Icon(Icons.Default.AddComment, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            )
+        }
+
+        // Queued Messages Box (Edit / Force Execute / Delete)
+        if (state.queuedMessages.isNotEmpty()) {
+            QueuedMessagesCard(
+                queuedMessages = state.queuedMessages,
+                onEdit = { item ->
+                    promptInput = item.text
+                    viewModel.deleteQueuedMessage(item.id)
+                },
+                onForceExecute = { item ->
+                    viewModel.forceExecuteQueuedMessage(item.id)
+                },
+                onDelete = { item ->
+                    viewModel.deleteQueuedMessage(item.id)
+                }
             )
         }
 
@@ -666,7 +770,7 @@ fun IdeChatScreen(
                         )
                     }
 
-                    if (state.isAgentExecuting) {
+                    if (state.isAgentExecuting && promptInput.isBlank() && state.pendingAttachments.isEmpty()) {
                         FilledIconButton(
                             onClick = { viewModel.stopAgentExecution() },
                             colors = IconButtonDefaults.filledIconButtonColors(
@@ -678,6 +782,21 @@ fun IdeChatScreen(
                             Icon(
                                 Icons.Default.Stop,
                                 contentDescription = "Stop Execution",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else if (state.isAgentExecuting && promptInput.isNotBlank()) {
+                        FilledIconButton(
+                            onClick = {
+                                val toQueue = promptInput
+                                promptInput = ""
+                                viewModel.queuePrompt(toQueue)
+                            },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.ArrowUpward,
+                                contentDescription = "Queue Message",
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -700,7 +819,7 @@ fun IdeChatScreen(
                                 )
                             } else {
                                 Icon(
-                                    Icons.AutoMirrored.Filled.Send,
+                                    Icons.Default.ArrowUpward,
                                     contentDescription = "Send Prompt",
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -715,6 +834,8 @@ fun IdeChatScreen(
     if (modelSheetOpen) {
         ModelPickerSheet(
             models = state.models,
+            modelDetails = state.modelDetails,
+            usageSummary = state.modelUsageSummary,
             currentModel = state.currentModel,
             thinkingLevel = state.thinkingLevel,
             onSelectThinkingLevel = { level -> viewModel.setThinkingLevel(level) },
@@ -745,6 +866,8 @@ fun IdeChatScreen(
 @Composable
 private fun ModelPickerSheet(
     models: List<String>,
+    modelDetails: List<ModelDetailDto>,
+    usageSummary: String?,
     currentModel: String?,
     thinkingLevel: String,
     onSelectThinkingLevel: (String) -> Unit,
@@ -755,16 +878,24 @@ private fun ModelPickerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val levels = listOf("High", "Medium", "Low")
 
-    // Include paid/pro-only indicator for locked models
-    data class ModelOption(val name: String, val isPaidLocked: Boolean)
-    val options = remember(models) {
-        val base = models.map { name ->
-            val locked = name.contains("(Pro)", ignoreCase = true) ||
-                name.contains("(Paid)", ignoreCase = true) ||
-                name.contains("Pro Only", ignoreCase = true) ||
-                name.contains("Upgrade", ignoreCase = true)
-            ModelOption(name, locked)
-        }.toMutableList()
+    val options = remember(models, modelDetails) {
+        val base = if (modelDetails.isNotEmpty()) {
+            modelDetails.map { detail ->
+                val locked = detail.disabled || detail.isPaid ||
+                    detail.name.contains("(Pro)", ignoreCase = true) ||
+                    detail.name.contains("(Paid)", ignoreCase = true) ||
+                    detail.name.contains("Pro Only", ignoreCase = true)
+                detail.copy(isPaid = locked)
+            }.toMutableList()
+        } else {
+            models.map { name ->
+                val locked = name.contains("(Pro)", ignoreCase = true) ||
+                    name.contains("(Paid)", ignoreCase = true) ||
+                    name.contains("Pro Only", ignoreCase = true) ||
+                    name.contains("Upgrade", ignoreCase = true)
+                ModelDetailDto(name = name, disabled = locked, isPaid = locked)
+            }.toMutableList()
+        }
 
         val paidPlaceholders = listOf(
             "Claude Opus 4.5 (Pro Only)",
@@ -772,7 +903,7 @@ private fun ModelPickerSheet(
         )
         paidPlaceholders.forEach { paid ->
             if (base.none { it.name.contains(paid.substringBefore(" ("), ignoreCase = true) }) {
-                base.add(ModelOption(paid, isPaidLocked = true))
+                base.add(ModelDetailDto(name = paid, disabled = true, isPaid = true))
             }
         }
         base
@@ -805,6 +936,22 @@ private fun ModelPickerSheet(
                 }
             }
 
+            if (!usageSummary.isNullOrBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = usageSummary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Thinking / Reasoning Effort",
@@ -832,6 +979,7 @@ private fun ModelPickerSheet(
             ) {
                 items(options, key = { it.name }) { opt ->
                     val isSelected = currentModel != null && opt.name == currentModel
+                    val isLocked = opt.isPaid || opt.disabled
                     Surface(
                         color = if (isSelected) {
                             MaterialTheme.colorScheme.primaryContainer
@@ -845,8 +993,8 @@ private fun ModelPickerSheet(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .alpha(if (opt.isPaidLocked) 0.55f else 1f)
-                            .clickable(enabled = !opt.isPaidLocked) {
+                            .alpha(if (isLocked) 0.55f else 1f)
+                            .clickable(enabled = !isLocked) {
                                 onSelectModel(opt.name)
                             }
                     ) {
@@ -857,13 +1005,25 @@ private fun ModelPickerSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = opt.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (opt.isPaidLocked) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = opt.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                )
+                                val quotaLine = listOfNotNull(opt.usage5h, opt.usageWeekly, opt.usageText)
+                                    .distinct()
+                                    .joinToString(" · ")
+                                if (quotaLine.isNotBlank()) {
+                                    Text(
+                                        text = quotaLine,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (isLocked) {
                                 Surface(
                                     color = MaterialTheme.colorScheme.errorContainer,
                                     shape = RoundedCornerShape(999.dp)
@@ -894,6 +1054,120 @@ private fun ModelPickerSheet(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueuedMessagesCard(
+    queuedMessages: List<QueuedMessage>,
+    onEdit: (QueuedMessage) -> Unit,
+    onForceExecute: (QueuedMessage) -> Unit,
+    onDelete: (QueuedMessage) -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Queued Messages",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = "${queuedMessages.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = "Sends after agent finishes",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            queuedMessages.forEach { item ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = item.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { onEdit(item) },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit queued message",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onForceExecute(item) },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Bolt,
+                                contentDescription = "Force execute now",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onDelete(item) },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete queued message",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }

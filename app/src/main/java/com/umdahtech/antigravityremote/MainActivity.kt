@@ -19,6 +19,7 @@ import com.umdahtech.antigravityremote.network.RemoteApiClient
 import com.umdahtech.antigravityremote.ssh.SshManager
 import com.umdahtech.antigravityremote.ui.dashboard.DashboardScreen
 import com.umdahtech.antigravityremote.ui.dashboard.DashboardViewModel
+import com.umdahtech.antigravityremote.ui.home.ContactScreen
 import com.umdahtech.antigravityremote.ui.home.HomeScreen
 import com.umdahtech.antigravityremote.ui.home.HomeViewModel
 import com.umdahtech.antigravityremote.ui.home.SetupGuideScreen
@@ -30,6 +31,7 @@ private object Routes {
     const val HOME = "home"
     const val SCANNER = "scanner"
     const val SETUP_GUIDE = "setup_guide"
+    const val CONTACT = "contact"
     const val DASHBOARD = "dashboard/{profileId}"
 
     fun dashboard(profileId: String): String = "dashboard/$profileId"
@@ -64,6 +66,7 @@ class MainActivity : ComponentActivity() {
                             onCycleTheme = { themeStore.cycleThemeMode() },
                             onScanQrClick = { navController.navigate(Routes.SCANNER) },
                             onSetupGuideClick = { navController.navigate(Routes.SETUP_GUIDE) },
+                            onContactClick = { navController.navigate(Routes.CONTACT) },
                             onOpenDashboard = { profileId ->
                                 navController.navigate(Routes.dashboard(profileId))
                             }
@@ -72,6 +75,10 @@ class MainActivity : ComponentActivity() {
 
                     composable(Routes.SETUP_GUIDE) {
                         SetupGuideScreen(onBack = { navController.popBackStack() })
+                    }
+
+                    composable(Routes.CONTACT) {
+                        ContactScreen(onBack = { navController.popBackStack() })
                     }
 
                     composable(Routes.SCANNER) {

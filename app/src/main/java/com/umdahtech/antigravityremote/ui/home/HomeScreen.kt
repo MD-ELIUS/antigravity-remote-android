@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LightMode
@@ -63,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.umdahtech.antigravityremote.data.ThemeMode
@@ -78,6 +80,7 @@ fun HomeScreen(
     onCycleTheme: () -> Unit,
     onScanQrClick: () -> Unit,
     onSetupGuideClick: () -> Unit,
+    onContactClick: () -> Unit,
     onOpenDashboard: (String) -> Unit
 ) {
     val profiles by viewModel.profiles.collectAsState()
@@ -169,7 +172,8 @@ fun HomeScreen(
                     Text(
                         "Run `ag-remote start --tunnel` on your PC and scan the QR code to connect natively.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(8.dp))
                     Button(onClick = onScanQrClick) {
@@ -186,6 +190,11 @@ fun HomeScreen(
                         Icon(Icons.Default.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Setup Guide")
+                    }
+                    TextButton(onClick = onContactClick) {
+                        Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Contact")
                     }
                 }
             }
@@ -230,6 +239,15 @@ fun HomeScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text("Setup Guide")
                             }
+                            OutlinedButton(
+                                onClick = onContactClick,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Contact")
+                            }
                         }
                     }
                 }
@@ -260,7 +278,7 @@ fun HomeScreen(
     }
 
     editingProfile?.let { target ->
-        SshConfigDialog(
+        ManualAddPcSheet(
             initialProfile = target,
             onDismiss = { editingProfile = null },
             onSave = { updated ->
@@ -331,14 +349,15 @@ fun HomeScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ManualAddPcSheet(
+    initialProfile: PcProfile? = null,
     onDismiss: () -> Unit,
     onSave: (PcProfile) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var name by remember { mutableStateOf("") }
-    var serverUrl by remember { mutableStateOf("") }
-    var apiKey by remember { mutableStateOf("") }
-    var pairId by remember { mutableStateOf("") }
+    var name by remember(initialProfile) { mutableStateOf(initialProfile?.name.orEmpty()) }
+    var serverUrl by remember(initialProfile) { mutableStateOf(initialProfile?.baseUrl.orEmpty()) }
+    var apiKey by remember(initialProfile) { mutableStateOf(initialProfile?.apiKey.orEmpty()) }
+    var pairId by remember(initialProfile) { mutableStateOf(initialProfile?.pairId.orEmpty()) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -354,7 +373,7 @@ private fun ManualAddPcSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Add PC Manually",
+                text = if (initialProfile != null) "Edit PC Credentials" else "Add PC Manually",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -408,7 +427,15 @@ private fun ManualAddPcSheet(
                     enabled = serverUrl.isNotBlank() && apiKey.isNotBlank(),
                     onClick = {
                         val trimmedName = name.trim()
-                        onSave(
+                        val updated = if (initialProfile != null) {
+                            initialProfile.copy(
+                                name = trimmedName.ifBlank { initialProfile.name },
+                                isCustomName = initialProfile.isCustomName || (trimmedName.isNotEmpty() && trimmedName != initialProfile.name),
+                                baseUrl = serverUrl.trim().trimEnd('/'),
+                                apiKey = apiKey.trim(),
+                                pairId = pairId.trim()
+                            )
+                        } else {
                             PcProfile(
                                 name = trimmedName.ifBlank { "Antigravity PC" },
                                 isCustomName = trimmedName.isNotEmpty(),
@@ -416,7 +443,8 @@ private fun ManualAddPcSheet(
                                 apiKey = apiKey.trim(),
                                 pairId = pairId.trim()
                             )
-                        )
+                        }
+                        onSave(updated)
                     },
                     modifier = Modifier.weight(1f)
                 ) {

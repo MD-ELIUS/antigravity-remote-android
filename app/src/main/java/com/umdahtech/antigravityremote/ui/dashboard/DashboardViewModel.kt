@@ -12,7 +12,9 @@ import com.umdahtech.antigravityremote.network.FileEntryDto
 import com.umdahtech.antigravityremote.network.FsEntryDto
 import com.umdahtech.antigravityremote.network.GitStatusResponse
 import com.umdahtech.antigravityremote.network.IdeWindowDto
+import com.umdahtech.antigravityremote.network.ModelDetailDto
 import com.umdahtech.antigravityremote.network.NostrSignalingClient
+import com.umdahtech.antigravityremote.network.PendingActionsDto
 import com.umdahtech.antigravityremote.network.ProjectDto
 import com.umdahtech.antigravityremote.network.RemoteApiClient
 import com.umdahtech.antigravityremote.network.SystemHealthResponse
@@ -50,6 +52,11 @@ data class PendingAttachment(
     val isImage: Boolean
 )
 
+data class QueuedMessage(
+    val id: String = UUID.randomUUID().toString(),
+    val text: String
+)
+
 data class DashboardUiState(
     val profile: PcProfile? = null,
     // Active PC Workspace Context (shared by IDE Chat & Terminal)
@@ -57,6 +64,7 @@ data class DashboardUiState(
     val activeBranch: String = "",
     // PC Folder Browser Bottom Sheet
     val isFolderBrowserOpen: Boolean = false,
+    val pendingSwitchFolderPath: String? = null,
     val fsCurrentDir: String = "",
     val fsParentDir: String? = null,
     val fsDrives: List<String> = emptyList(),
@@ -68,10 +76,14 @@ data class DashboardUiState(
     val selectedWindowIndex: Int = 0,
     val messages: List<ChatMessageDto> = emptyList(),
     val models: List<String> = emptyList(),
+    val modelDetails: List<ModelDetailDto> = emptyList(),
+    val modelUsageSummary: String? = null,
     val currentModel: String? = null,
     val thinkingLevel: String = "Medium",
     val isTaskAlertEnabled: Boolean = false,
     val isAgentExecuting: Boolean = false,
+    val hasPendingIdeReview: Boolean = false,
+    val queuedMessages: List<QueuedMessage> = emptyList(),
     val pendingAttachments: List<PendingAttachment> = emptyList(),
     val isSendingPrompt: Boolean = false,
     val isPerformingAction: Boolean = false,
@@ -126,6 +138,8 @@ class DashboardViewModel(
     private var executionSettleJob: Job? = null
     private var backgroundPollJob: Job? = null
     private var lastNormalizedAgentText: String = ""
+    private var lastPromptSentAtMs: Long = 0L
+    private var hasSyncedSavedCwdThisSession: Boolean = false
 
     private val _taskCompletedEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val taskCompletedEvents: SharedFlow<String> = _taskCompletedEvents.asSharedFlow()
@@ -138,6 +152,7 @@ class DashboardViewModel(
     init {
         val loaded = profileStore.getProfile(profileId)
         val savedAlert = prefsStore?.isTaskAlertEnabled() ?: false
+        val savedCwd = prefsStore?.getLastActiveCwd(profileId).orEmpty()
         val cachedMessages = prefsStore?.getCachedChatJson(profileId)?.let { raw ->
             runCatching { cacheJson.decodeFromString<List<ChatMessageDto>>(raw) }.getOrNull()
         }.orEmpty()
@@ -146,12 +161,14 @@ class DashboardViewModel(
             it.copy(
                 profile = loaded,
                 isTaskAlertEnabled = savedAlert,
+                activeCwd = savedCwd,
                 messages = cachedMessages
             )
         }
 
         viewModelScope.launch {
             apiClient.chatUpdates.collect { update ->
+                applyPendingActions(update.pendingActions)
                 if (update.messages.isNotEmpty()) {
                     val normalizedMessages = normalizeChatMessages(update.messages)
                     _uiState.update { it.copy(messages = normalizedMessages) }
@@ -162,9 +179,11 @@ class DashboardViewModel(
                         if (stripped != lastNormalizedAgentText && stripped.isNotBlank()) {
                             lastNormalizedAgentText = stripped
                             executionSettleJob?.cancel()
-                            executionSettleJob = viewModelScope.launch {
-                                delay(2200)
-                                completeAgentExecution(stripped.lineSequence().firstOrNull().orEmpty().take(90))
+                            if (!isStillWorkingText(stripped)) {
+                                executionSettleJob = viewModelScope.launch {
+                                    delay(4500)
+                                    completeAgentExecution(stripped.lineSequence().firstOrNull().orEmpty().take(90))
+                                }
                             }
                         }
                     }
@@ -251,9 +270,21 @@ class DashboardViewModel(
 
     fun refreshActiveContext() {
         viewModelScope.launch {
+            val savedCwd = prefsStore?.getLastActiveCwd(profileId).orEmpty()
             apiClient.getHealth().onSuccess { health ->
-                if (health.projectsDir.isNotBlank()) {
-                    _uiState.update { it.copy(activeCwd = health.projectsDir) }
+                val serverDir = health.projectsDir.trim()
+                val isBareHomeDir = HOME_DIR_REGEX.matches(serverDir)
+                if (isBareHomeDir && savedCwd.isNotBlank() && savedCwd != serverDir) {
+                    _uiState.update { it.copy(activeCwd = savedCwd) }
+                    if (!hasSyncedSavedCwdThisSession) {
+                        hasSyncedSavedCwdThisSession = true
+                        apiClient.openFolderInIde(savedCwd)
+                    }
+                } else if (serverDir.isNotBlank()) {
+                    _uiState.update { it.copy(activeCwd = serverDir) }
+                    if (!isBareHomeDir) {
+                        prefsStore?.saveLastActiveCwd(profileId, serverDir)
+                    }
                 }
             }
             apiClient.getGitStatus(".").onSuccess { git ->
@@ -297,13 +328,31 @@ class DashboardViewModel(
         }
     }
 
-    fun openFolderInAntigravity(path: String) {
+    fun openFolderInAntigravity(path: String, forceResolution: String? = null) {
         if (path.isBlank()) return
+        val currentCwd = _uiState.value.activeCwd.trim()
+        val hasPendingChanges = _uiState.value.hasPendingIdeReview
+
+        if (forceResolution == null && hasPendingChanges && !path.equals(currentCwd, ignoreCase = true)) {
+            _uiState.update { it.copy(pendingSwitchFolderPath = path) }
+            return
+        }
+
         viewModelScope.launch {
-            _uiState.update { it.copy(isFsLoading = true, fsError = null) }
+            _uiState.update { it.copy(isFsLoading = true, fsError = null, pendingSwitchFolderPath = null) }
+            if (forceResolution == "save_accept") {
+                apiClient.performAction("accept", _uiState.value.selectedWindowIndex)
+                apiClient.performAction("save", _uiState.value.selectedWindowIndex)
+                delay(350)
+            } else if (forceResolution == "dont_save") {
+                apiClient.performAction("reject", _uiState.value.selectedWindowIndex)
+                delay(250)
+            }
+
             apiClient.openFolderInIde(path)
                 .onSuccess { res ->
                     val newCwd = res.cwd.ifBlank { res.folderPath.ifBlank { path } }
+                    prefsStore?.saveLastActiveCwd(profileId, newCwd)
                     _uiState.update {
                         it.copy(
                             isFsLoading = false,
@@ -322,6 +371,10 @@ class DashboardViewModel(
                     _uiState.update { it.copy(isFsLoading = false, fsError = err.message) }
                 }
         }
+    }
+
+    fun dismissPendingFolderSwitch() {
+        _uiState.update { it.copy(pendingSwitchFolderPath = null) }
     }
 
     // ---- Tab 1: IDE Chat & Attachments ----
@@ -349,7 +402,13 @@ class DashboardViewModel(
             }
             if (res != null && !res.skipped) {
                 val normalized = normalizeChatMessages(res.messages)
-                _uiState.update { it.copy(messages = normalized, chatStatusBanner = null) }
+                _uiState.update {
+                    it.copy(
+                        messages = normalized,
+                        chatStatusBanner = null
+                    )
+                }
+                applyPendingActions(res.pendingActions)
                 persistChatCache(normalized)
             }
         }
@@ -362,15 +421,23 @@ class DashboardViewModel(
         }
         viewModelScope.launch {
             apiClient.getModels(windowIndex = winIdx).onSuccess { res ->
-                _uiState.update { it.copy(models = res.models, currentModel = res.currentModel) }
+                _uiState.update {
+                    it.copy(
+                        models = res.models,
+                        modelDetails = res.modelDetails,
+                        modelUsageSummary = res.usageSummary,
+                        currentModel = res.currentModel
+                    )
+                }
             }
         }
     }
 
     private fun persistChatCache(messages: List<ChatMessageDto>) {
-        if (messages.isEmpty() || prefsStore == null) return
+        val store = prefsStore ?: return
+        if (messages.isEmpty()) return
         runCatching {
-            prefsStore.saveCachedChatJson(profileId, cacheJson.encodeToString(messages.takeLast(30)))
+            store.saveCachedChatJson(profileId, cacheJson.encodeToString(messages.takeLast(30)))
         }
     }
 
@@ -379,6 +446,34 @@ class DashboardViewModel(
         _uiState.update { it.copy(selectedWindowIndex = index) }
         apiClient.subscribeWindow(title)
         refreshChatAndWindows()
+    }
+
+    fun queuePrompt(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(queuedMessages = state.queuedMessages + QueuedMessage(text = trimmed))
+        }
+    }
+
+    fun deleteQueuedMessage(id: String) {
+        _uiState.update { state ->
+            state.copy(queuedMessages = state.queuedMessages.filterNot { it.id == id })
+        }
+    }
+
+    fun forceExecuteQueuedMessage(id: String) {
+        val target = _uiState.value.queuedMessages.firstOrNull { it.id == id } ?: return
+        _uiState.update { state ->
+            state.copy(queuedMessages = state.queuedMessages.filterNot { it.id == id })
+        }
+        viewModelScope.launch {
+            executionSettleJob?.cancel()
+            backgroundPollJob?.cancel()
+            apiClient.performAction("stop", _uiState.value.selectedWindowIndex)
+            delay(450)
+            sendPrompt(target.text)
+        }
     }
 
     fun sendPrompt(text: String) {
@@ -394,6 +489,7 @@ class DashboardViewModel(
                 apiClient.sendPrompt(trimmed, winIdx)
                     .onSuccess {
                         lastNormalizedAgentText = ""
+                        lastPromptSentAtMs = System.currentTimeMillis()
                         _uiState.update { state ->
                             state.copy(
                                 isSendingPrompt = false,
@@ -428,6 +524,7 @@ class DashboardViewModel(
 
                 val indicator = uploadedNames.joinToString(", ") { "📎 $it" }
                 val optimisticText = listOf(indicator, trimmed).filter { it.isNotBlank() }.joinToString("\n")
+                if (lastError == null) lastPromptSentAtMs = System.currentTimeMillis()
                 _uiState.update { state ->
                     state.copy(
                         isSendingPrompt = false,
@@ -451,14 +548,57 @@ class DashboardViewModel(
         _uiState.update { it.copy(isTaskAlertEnabled = enabled) }
     }
 
-    private fun completeAgentExecution(summary: String) {
+    private fun applyPendingActions(pending: PendingActionsDto?) {
+        if (pending == null) return
+        val withinSendGrace = (System.currentTimeMillis() - lastPromptSentAtMs) < 4000L
+        val wasExecuting = _uiState.value.isAgentExecuting
+        val nowExecuting = pending.stop || (withinSendGrace && wasExecuting)
+
+        _uiState.update {
+            it.copy(
+                hasPendingIdeReview = pending.accept || pending.reject,
+                isAgentExecuting = if (nowExecuting) true else it.isAgentExecuting
+            )
+        }
+
+        if (wasExecuting && !nowExecuting) {
+            executionSettleJob?.cancel()
+            val lastAgentMsg = _uiState.value.messages
+                .lastOrNull { !it.role.equals("user", ignoreCase = true) }
+                ?.text.orEmpty()
+            val summary = stripTrailingTimestamp(lastAgentMsg)
+                .lineSequence()
+                .firstOrNull()
+                .orEmpty()
+                .take(90)
+            completeAgentExecution(summary, preserveDomReviewState = true)
+        }
+    }
+
+    private fun completeAgentExecution(summary: String, preserveDomReviewState: Boolean = false) {
         if (!_uiState.value.isAgentExecuting) return
         backgroundPollJob?.cancel()
-        _uiState.update { it.copy(isAgentExecuting = false) }
+        val lastAgentText = _uiState.value.messages.lastOrNull { !it.role.equals("user", ignoreCase = true) }?.text.orEmpty()
+        val editedFiles = !preserveDomReviewState &&
+            Regex("(?im)^(?:Edited|Created|Wrote|Deleted|\\d+\\s+files?\\s+changed)\\b").containsMatchIn(lastAgentText)
+        _uiState.update {
+            it.copy(
+                isAgentExecuting = false,
+                hasPendingIdeReview = it.hasPendingIdeReview || editedFiles
+            )
+        }
         if (_uiState.value.isTaskAlertEnabled) {
             val pcName = _uiState.value.profile?.name ?: "PC"
             taskAlertNotifier?.notifyTaskCompleted(pcName, summary)
             _taskCompletedEvents.tryEmit(summary)
+        }
+        // Refresh git status
+        refreshWorkspace()
+        // Auto-send next queued message once agent finishes
+        val nextQueued = _uiState.value.queuedMessages.firstOrNull()
+        if (nextQueued != null) {
+            _uiState.update { it.copy(queuedMessages = it.queuedMessages.drop(1)) }
+            sendPrompt(nextQueued.text)
         }
     }
 
@@ -474,13 +614,16 @@ class DashboardViewModel(
                 apiClient.getChatMessages(_uiState.value.selectedWindowIndex).onSuccess { res ->
                     if (!res.skipped && res.messages.isNotEmpty()) {
                         val normalized = normalizeChatMessages(res.messages)
-                        _uiState.update { it.copy(messages = normalized) }
+                        _uiState.update {
+                            it.copy(messages = normalized)
+                        }
+                        applyPendingActions(res.pendingActions)
                         val last = normalized.lastOrNull()
                         if (last != null && !last.role.equals("user", ignoreCase = true) && normalized.size >= initialCount) {
                             val stripped = stripTrailingTimestamp(last.text)
-                            if (stripped == lastAgentText && stripped.isNotBlank()) {
+                            if (!isStillWorkingText(stripped) && stripped == lastAgentText && stripped.isNotBlank()) {
                                 stablePolls++
-                                if (stablePolls >= 1) {
+                                if (stablePolls >= 2) {
                                     completeAgentExecution(stripped.lineSequence().firstOrNull().orEmpty().take(90))
                                 }
                             } else {
@@ -502,7 +645,13 @@ class DashboardViewModel(
         val result = mutableListOf<ChatMessageDto>()
         for (msg in raw) {
             if (!msg.role.equals("user", ignoreCase = true)) {
-                result.add(msg)
+                val cleanedAgent = msg.text
+                    .replace(QUEUED_DOM_STRIP_REGEX, "")
+                    .replace(Regex("\\n{3,}"), "\n\n")
+                    .trim()
+                if (cleanedAgent.isNotEmpty()) {
+                    result.add(msg.copy(text = cleanedAgent))
+                }
                 continue
             }
             val match = AGENT_SPLIT_REGEX.find(msg.text)
@@ -526,6 +675,18 @@ class DashboardViewModel(
         return text.replace(TRAILING_TIMESTAMP_REGEX, "").trim()
     }
 
+    private fun isStillWorkingText(text: String): Boolean {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return true
+        val lastLine = lines.last()
+        if (ACTIVE_WORKING_LINE_REGEX.matches(lastLine)) return true
+        // If every line is only a Thought/step header with no final prose reply yet
+        val hasFinalProse = lines.any { line ->
+            !ACTIVE_WORKING_LINE_REGEX.matches(line) && !TOOL_STEP_LINE_REGEX.matches(line)
+        }
+        return !hasFinalProse
+    }
+
     fun stopAgentExecution() {
         executionSettleJob?.cancel()
         backgroundPollJob?.cancel()
@@ -538,13 +699,20 @@ class DashboardViewModel(
             _uiState.update { it.copy(isPerformingAction = true) }
             apiClient.performAction(action, _uiState.value.selectedWindowIndex)
                 .onSuccess { res ->
+                    val clearsReview = action == "accept" || action == "reject" || action == "new-chat"
                     _uiState.update {
                         it.copy(
                             isPerformingAction = false,
+                            hasPendingIdeReview = if (clearsReview) false else it.hasPendingIdeReview,
                             chatStatusBanner = res.clickedLabel?.let { lbl -> "Clicked: $lbl" }
                                 ?: res.detail
                                 ?: "Action '$action' executed"
                         )
+                    }
+                    if (action == "accept" || action == "reject" || action == "save") {
+                        delay(400)
+                        refreshChatAndWindows()
+                        refreshWorkspace()
                     }
                 }
                 .onFailure { err ->
@@ -608,10 +776,12 @@ class DashboardViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingWorkspace = true, workspaceError = null) }
             apiClient.getProjects().onSuccess { res ->
+                val dir = res.projectsDir.trim()
+                val shouldKeepCurrent = dir.isBlank() || (HOME_DIR_REGEX.matches(dir) && _uiState.value.activeCwd.isNotBlank())
                 _uiState.update {
                     it.copy(
                         projects = res.projects,
-                        activeCwd = if (res.projectsDir.isNotBlank()) res.projectsDir else it.activeCwd
+                        activeCwd = if (shouldKeepCurrent) it.activeCwd else dir
                     )
                 }
             }
@@ -1189,10 +1359,22 @@ class DashboardViewModel(
 
     companion object {
         private val WINDOWS_DRIVE_PATH = Regex("^[A-Za-z]:[\\\\/]")
+        private val HOME_DIR_REGEX = Regex("^(?:[A-Za-z]:\\\\Users\\\\[^\\\\]+|/home/[^/]+|/Users/[^/]+)$", RegexOption.IGNORE_CASE)
         private val TRAILING_TIMESTAMP_REGEX = Regex("(?i)(\\n|\\s)*(just now|\\d+[smhd]\\s+ago)\\s*$")
         private val AGENT_SPLIT_REGEX = Regex(
             "(?m)^(?:Agent working\\b|Working\\.{0,3}$|Generating\\.{0,3}$|Thought for\\b|Thinking\\.{0,3}$|Agent said\\b|Analyzed\\b|Read\\b|Edited\\b|Created\\b|Ran command\\b|Searched\\b|Checked\\b|Listed\\b)",
             RegexOption.IGNORE_CASE
+        )
+        private val ACTIVE_WORKING_LINE_REGEX = Regex(
+            "^(?:Agent working.*|Working\\.{0,3}|Thinking\\.{0,3}|Generating\\.{0,3}|Running.*|Reading.*|Analyzing.*|Searching.*|Editing.*|Thought for\\s+[^\\n]+)$",
+            RegexOption.IGNORE_CASE
+        )
+        private val TOOL_STEP_LINE_REGEX = Regex(
+            "^(?:Analyzed|Read|Edited|Created|Ran|Searched|Checked|Listed|Viewed|Updated|Fixed|Wrote|Deleted|✓|•)\\b.*",
+            RegexOption.IGNORE_CASE
+        )
+        private val QUEUED_DOM_STRIP_REGEX = Regex(
+            "(?is)Queued\\s+Messages\\s*\\d*\\s*Sends\\s+after\\s+agent\\s+finishes\\s+working.*$"
         )
     }
 }

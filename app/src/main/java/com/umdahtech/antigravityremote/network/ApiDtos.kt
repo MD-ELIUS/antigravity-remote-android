@@ -47,10 +47,19 @@ data class ChatMessageDto(
 )
 
 @Serializable
+data class PendingActionsDto(
+    val accept: Boolean = false,
+    val reject: Boolean = false,
+    val run: Boolean = false,
+    val stop: Boolean = false
+)
+
+@Serializable
 data class ChatMessagesResponse(
     val ok: Boolean = false,
     val skipped: Boolean = false,
-    val messages: List<ChatMessageDto> = emptyList()
+    val messages: List<ChatMessageDto> = emptyList(),
+    val pendingActions: PendingActionsDto? = null
 )
 
 @Serializable
@@ -63,7 +72,8 @@ data class WsSubscribeMessage(
 data class WsChatUpdateMessage(
     val type: String = "",
     val windowTitle: String = "",
-    val messages: List<ChatMessageDto> = emptyList()
+    val messages: List<ChatMessageDto> = emptyList(),
+    val pendingActions: PendingActionsDto? = null
 )
 
 @Serializable
@@ -93,10 +103,22 @@ data class ActionResponse(
 )
 
 @Serializable
+data class ModelDetailDto(
+    val name: String = "",
+    val disabled: Boolean = false,
+    val isPaid: Boolean = false,
+    val usage5h: String? = null,
+    val usageWeekly: String? = null,
+    val usageText: String? = null
+)
+
+@Serializable
 data class ModelsResponse(
     val ok: Boolean = false,
     val currentModel: String? = null,
-    val models: List<String> = emptyList()
+    val models: List<String> = emptyList(),
+    val modelDetails: List<ModelDetailDto> = emptyList(),
+    val usageSummary: String? = null
 )
 
 @Serializable
