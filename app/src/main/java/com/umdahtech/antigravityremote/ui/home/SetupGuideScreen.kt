@@ -130,10 +130,11 @@ fun SetupGuideScreen(onBack: () -> Unit) {
             item {
                 GuideSectionCard(
                     step = "Step 2",
-                    title = "Pair Your Phone with [QR 1]",
+                    title = "Pair Your Phone with [QR 1] + OTP",
                     icon = Icons.Default.QrCodeScanner,
                     body = "On the Home screen, tap 'Scan PC QR Code' and point your camera at [QR 1] in your PC terminal. " +
-                        "The app extracts your Tunnel or LAN URL, API Key, and encrypted Nostr Pair ID, saves them securely in EncryptedSharedPreferences, and opens the Dashboard. " +
+                        "With CLI v1.3.0+, the app asks for the 6-digit One-Time Code shown in your PC terminal (valid for 120s) and issues a dedicated per-device token saved in EncryptedSharedPreferences. " +
+                        "The app automatically picks the best reachable endpoint (Cloudflare Tunnel -> Tailscale Funnel -> Local LAN -> Tailscale IP) and syncs updates via encrypted Nostr relays. " +
                         "If you prefer manual entry, tap 'Add PC Manually' and enter your PC Name, Server URL, and API Key."
                 )
             }
@@ -165,7 +166,8 @@ fun SetupGuideScreen(onBack: () -> Unit) {
                     title = "Quick Troubleshooting",
                     icon = Icons.Default.Build,
                     body = "If Main Server (4001) is stopped, the Daemon (4000) keeps Terminal and System controls online so you can tap 'Start Server' anytime. " +
-                        "Typing bare `ag-remote` in the Terminal automatically starts with Cloudflare Tunnel, and you can rename any paired PC using the pencil icon on its Home card."
+                        "If Cloudflare Quick Tunnel is rate-limited or unavailable, `ag-remote` automatically falls back to Tailscale Funnel and then Local LAN. " +
+                        "Run `ag-remote code` anytime in Terminal to generate a fresh 6-digit pairing code, and rename any paired PC using the pencil icon on its Home card."
                 )
             }
 
