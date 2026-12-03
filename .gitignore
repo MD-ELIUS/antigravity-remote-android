@@ -23,3 +23,7 @@
 .navigation/
 output.json
 baselineProfiles/
+*.jks
+*.keystore
+keystore.properties
+/keystore/

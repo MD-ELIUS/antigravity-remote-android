@@ -2,6 +2,7 @@ package com.umdahtech.antigravityremote.ui.scanner
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,20 +27,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.text.input.KeyboardType
+import com.umdahtech.antigravityremote.network.RemoteApiClient
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -108,10 +115,39 @@ fun QrScannerScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isResolvingNostr by remember { mutableStateOf(false) }
     var pendingSshPromptProfile by remember { mutableStateOf<PcProfile?>(null) }
+    var pendingOtpProfile by remember { mutableStateOf<PcProfile?>(null) }
+    var otpChallengeId by remember { mutableStateOf("") }
+    var otpCodeInput by remember { mutableStateOf("") }
+    var otpDeviceName by remember { mutableStateOf("${Build.MANUFACTURER} ${Build.MODEL}".trim()) }
+    var otpError by remember { mutableStateOf<String?>(null) }
+    var otpBusy by remember { mutableStateOf(false) }
     var scanLocked by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val nostrClient = remember { NostrSignalingClient() }
+    val pairingApiClient = remember { RemoteApiClient() }
+
+    fun startOtpFlowForProfile(resolvedProfile: PcProfile) {
+        pendingOtpProfile = resolvedProfile
+        otpCodeInput = ""
+        otpError = null
+        otpBusy = true
+        scope.launch {
+            pairingApiClient.requestPairingCode(resolvedProfile.baseUrl, otpDeviceName.ifBlank { "Android App" })
+                .onSuccess { res ->
+                    otpBusy = false
+                    if (res.ok && res.challengeId.isNotBlank()) {
+                        otpChallengeId = res.challengeId
+                    } else {
+                        otpError = res.error.ifBlank { "Failed to request code." }
+                    }
+                }
+                .onFailure { err ->
+                    otpBusy = false
+                    otpError = err.message ?: "Unable to reach PC server."
+                }
+        }
+    }
     val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
     val scanner = remember { BarcodeScanning.getClient() }
 
@@ -209,11 +245,15 @@ fun QrScannerScreen(
                                                 scanLocked = true
                                                 errorMessage = null
                                                 if (!result.needsNostrFetch) {
-                                                    val saved = profileStore.saveOrUpdate(result.profile)
-                                                    if (result.hasSshDetails || saved.hasSshConfig) {
-                                                        onPaired(saved.id)
+                                                    if (result.requiresOtp) {
+                                                        startOtpFlowForProfile(result.profile)
                                                     } else {
-                                                        pendingSshPromptProfile = saved
+                                                        val saved = profileStore.saveOrUpdate(result.profile)
+                                                        if (result.hasSshDetails || saved.hasSshConfig) {
+                                                            onPaired(saved.id)
+                                                        } else {
+                                                            pendingSshPromptProfile = saved
+                                                        }
                                                     }
                                                 } else {
                                                     isResolvingNostr = true
@@ -233,9 +273,13 @@ fun QrScannerScreen(
                                                                     localUrl = fetch.payload.localUrl.orEmpty(),
                                                                     tailscaleUrl = fetch.payload.tailscaleUrl.orEmpty()
                                                                 )
-                                                                val saved = profileStore.saveOrUpdate(resolved)
                                                                 isResolvingNostr = false
-                                                                onPaired(saved.id)
+                                                                if (result.requiresOtp) {
+                                                                    startOtpFlowForProfile(resolved)
+                                                                } else {
+                                                                    val saved = profileStore.saveOrUpdate(resolved)
+                                                                    onPaired(saved.id)
+                                                                }
                                                             }
                                                             is NostrFetchResult.Failure -> {
                                                                 isResolvingNostr = false
@@ -320,6 +364,88 @@ fun QrScannerScreen(
                 }
             }
         }
+    }
+
+    pendingOtpProfile?.let { targetProfile ->
+        AlertDialog(
+            onDismissRequest = {
+                pendingOtpProfile = null
+                scanLocked = false
+            },
+            title = { Text("Enter PC Pairing Code") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Enter the 6-digit One-Time Code shown in your PC terminal.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = otpDeviceName,
+                        onValueChange = { otpDeviceName = it.take(48) },
+                        label = { Text("Device Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = otpCodeInput,
+                        onValueChange = { v -> otpCodeInput = v.filter { it.isDigit() }.take(6) },
+                        label = { Text("6-Digit Code") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    otpError?.let { err ->
+                        Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !otpBusy && otpCodeInput.length == 6 && otpChallengeId.isNotBlank(),
+                    onClick = {
+                        otpBusy = true
+                        otpError = null
+                        scope.launch {
+                            pairingApiClient.verifyPairingCode(targetProfile.baseUrl, otpChallengeId, otpCodeInput)
+                                .onSuccess { res ->
+                                    otpBusy = false
+                                    if (res.ok && res.token.isNotBlank()) {
+                                        val saved = profileStore.saveOrUpdate(targetProfile.copy(apiKey = res.token))
+                                        pendingOtpProfile = null
+                                        onPaired(saved.id)
+                                    } else {
+                                        otpError = res.error.ifBlank { "Invalid pairing code." }
+                                    }
+                                }
+                                .onFailure { err ->
+                                    otpBusy = false
+                                    otpError = err.message ?: "Verification failed."
+                                }
+                        }
+                    }
+                ) {
+                    Text(if (otpBusy) "Verifying..." else "Verify & Pair")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        enabled = !otpBusy,
+                        onClick = { startOtpFlowForProfile(targetProfile) }
+                    ) {
+                        Text("Resend")
+                    }
+                    TextButton(
+                        onClick = {
+                            pendingOtpProfile = null
+                            scanLocked = false
+                        }
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            }
+        )
     }
 
     pendingSshPromptProfile?.let { savedProfile ->

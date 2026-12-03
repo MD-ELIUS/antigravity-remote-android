@@ -75,6 +75,38 @@ class RemoteApiClient {
     private val _chatUpdates = MutableSharedFlow<WsChatUpdateMessage>(extraBufferCapacity = 16)
     val chatUpdates: SharedFlow<WsChatUpdateMessage> = _chatUpdates.asSharedFlow()
 
+    suspend fun requestPairingCode(targetBaseUrl: String, deviceName: String): Result<PairChallengeResponse> {
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val cleanBase = targetBaseUrl.trim().trimEnd('/')
+                val payload = json.encodeToString(PairRequestBody(deviceName = deviceName, clientType = "android"))
+                val request = Request.Builder()
+                    .url("$cleanBase/api/pair/request")
+                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+                executeJson<PairChallengeResponse>(request)
+            }
+        }
+    }
+
+    suspend fun verifyPairingCode(
+        targetBaseUrl: String,
+        challengeId: String,
+        code: String
+    ): Result<PairVerifyResponse> {
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val cleanBase = targetBaseUrl.trim().trimEnd('/')
+                val payload = json.encodeToString(PairVerifyBody(challengeId = challengeId, code = code))
+                val request = Request.Builder()
+                    .url("$cleanBase/api/pair/verify")
+                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+                executeJson<PairVerifyResponse>(request)
+            }
+        }
+    }
+
     fun configure(baseUrl: String, apiKey: String) {
         this.baseUrl = baseUrl.trim().trimEnd('/')
         this.apiKey = apiKey.trim()

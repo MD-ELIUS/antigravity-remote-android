@@ -9,6 +9,36 @@ data class ApiErrorResponse(
 )
 
 @Serializable
+data class PairRequestBody(
+    val deviceName: String,
+    val clientType: String = "android"
+)
+
+@Serializable
+data class PairChallengeResponse(
+    val ok: Boolean = false,
+    val challengeId: String = "",
+    val expiresInSec: Int = 120,
+    val cooldownSec: Int = 0,
+    val error: String = ""
+)
+
+@Serializable
+data class PairVerifyBody(
+    val challengeId: String,
+    val code: String
+)
+
+@Serializable
+data class PairVerifyResponse(
+    val ok: Boolean = false,
+    val token: String = "",
+    val sessionId: String = "",
+    val deviceName: String = "",
+    val error: String = ""
+)
+
+@Serializable
 data class CdpStatusDto(
     val reachable: Boolean = false,
     val url: String = ""
@@ -18,6 +48,8 @@ data class CdpStatusDto(
 data class HealthResponse(
     val ok: Boolean = false,
     val server: String = "",
+    val cliVersion: String = "",
+    val protocolVersion: Int = 1,
     val cdp: CdpStatusDto? = null,
     val cdpReachable: Boolean = false,
     val cdpUrl: String = "",

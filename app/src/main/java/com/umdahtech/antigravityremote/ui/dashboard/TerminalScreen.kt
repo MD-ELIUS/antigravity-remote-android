@@ -68,6 +68,7 @@ import com.umdahtech.antigravityremote.ui.components.FolderBrowserSheet
 
 private val CLI_QUICK_CHIPS = listOf(
     "ag-remote status",
+    "ag-remote code",
     "ag-remote start",
     "ag-remote tunnel",
     "ag-remote funnel",

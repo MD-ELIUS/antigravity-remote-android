@@ -30,12 +30,20 @@ This Android app pairs directly with **`antigravity-remote-cli`** running on you
 - **npm Package:** https://www.npmjs.com/package/antigravity-remote-cli
 - **CLI GitHub Repository:** https://github.com/MD-ELIUS/antigravity-remote-cli
 
+### Version Compatibility
+
+| `antigravity-remote-android` (APK) | `antigravity-remote-cli` (npm) | Pairing Mode |
+| --- | --- | --- |
+| `1.0.0` | `1.0.x` – `1.2.1` | Direct Key QR (or `1.3.0+` with `--no-otp`) |
+| `1.1.0+` | `1.3.0+` | 2-Step QR + 6-Digit OTP (also supports legacy Direct Key QR) |
+
 ---
 
 ## Key Features
 
 ### 1. Fast, Encrypted Pairing & PC Management
-- **Native QR Scanner (`CameraX` + `ML Kit`):** Scan `[QR 1]` from your PC terminal with flashlight toggle support.
+- **Native QR Scanner (`CameraX` + `ML Kit`):** Scan `[QR 1]` or `[QR 2]` (`?pair=1`) from your PC terminal with flashlight toggle support.
+- **2-Step 6-Digit OTP Pairing (`v1.1.0`):** When paired with `antigravity-remote-cli v1.3.0+`, scanning prompts an in-app **Enter PC Pairing Code** dialog (with editable Device Name, Resend button, and 6-digit numeric entry) to receive a unique per-device session token (also supports legacy Direct Key QR).
 - **Direct Endpoint Fallback + Nostr E2EE Sync:** Immediately connects using `tunnelUrl` / `funnelUrl` / `localUrl` / `tailscaleUrl` when present in the QR payload, and syncs future URL rotations in the background via encrypted Nostr relays.
 - **Encrypted Storage (`EncryptedSharedPreferences`):** API keys, pairing secrets, and profiles are stored encrypted on-device.
 - **Custom PC Naming:** Rename any paired PC (e.g., *Home PC*, *Office Laptop*) with a lock (`isCustomName`) so tunnel subdomain rotations never overwrite your custom name.
@@ -61,7 +69,8 @@ This Android app pairs directly with **`antigravity-remote-cli`** running on you
 
 ### 5. System & Direct Daemon Terminal
 - **Real-Time Daemon (`4000`) & Main Server (`4001`) Control:** Live status polling with dynamic **`Stop Server` / `Start Server`** toggle, **`Restart`**, CPU/RAM health bars, and 2-step PC shutdown confirmation.
-- **Direct Daemon Terminal:** Streams live `stdout`/`stderr` via SSE (`GET /api/terminal/stream`) and `POST /api/terminal/input` scoped to your active PC folder, with **clickable `http://` / `https://` hyperlinks**, `Ctrl+C` interrupt, command history, and CLI quick chips (bare `ag-remote` automatically starts with `--tunnel`).
+- **Direct Daemon Terminal:** Streams live `stdout`/`stderr` via SSE (`GET /api/terminal/stream`) and `POST /api/terminal/input` scoped to your active PC folder, with **clickable `http://` / `https://` hyperlinks**, `Ctrl+C` interrupt, command history, and CLI quick chips (including **`ag-remote code`** to view Web pairing OTPs remotely; Android OTPs remain PC-only).
+- **CLI Protocol Version Check:** Automatically notifies you if your host PC CLI is older than `protocolVersion 2`.
 - **Developer-Grade Dark & Light Themes:** Strict `#0D1117` Dark and `#F8FAFC` Light themes persisted locally and toggled from the top-right app bar, paired with a full-width bottom navigation bar.
 
 ---
@@ -90,7 +99,7 @@ This Android app pairs directly with **`antigravity-remote-cli`** running on you
 
 ## Getting Started
 
-### 1. Start the PC Companion CLI (`v1.2.0+`)
+### 1. Start the PC Companion CLI (`v1.3.0+`)
 Install and run [`antigravity-remote-cli`](https://www.npmjs.com/package/antigravity-remote-cli) on your host PC:
 
 ```bash

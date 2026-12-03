@@ -9,7 +9,8 @@ sealed interface PairingResult {
     data class Success(
         val profile: PcProfile,
         val hasSshDetails: Boolean,
-        val needsNostrFetch: Boolean = false
+        val needsNostrFetch: Boolean = false,
+        val requiresOtp: Boolean = false
     ) : PairingResult
 
     data class Failure(val reason: String) : PairingResult
@@ -30,6 +31,7 @@ private data class EnhancedQrPayload(
     val baseUrl: String? = null,
     val key: String? = null,
     val apiKey: String? = null,
+    val requiresOtp: Boolean = false,
     val name: String? = null,
     val sshHost: String? = null,
     val host: String? = null,
@@ -92,8 +94,9 @@ object PairingParser {
 
         val uriKey = if (preferredDirectUrl.isNotEmpty()) extractQueryParam(preferredDirectUrl, "key") else null
         val apiKey = (payload.apiKey ?: payload.key ?: uriKey).orEmpty().trim()
+        val requiresOtp = payload.requiresOtp || apiKey.isEmpty()
 
-        if (apiKey.isEmpty()) {
+        if (apiKey.isEmpty() && !payload.requiresOtp && pairId.isEmpty()) {
             return PairingResult.Failure("JSON parse failed: Pairing payload is missing 'apiKey'.")
         }
 
@@ -146,7 +149,8 @@ object PairingParser {
         return PairingResult.Success(
             profile = profile,
             hasSshDetails = hasNostr || (sshHost.isNotEmpty() && sshUser.isNotEmpty()),
-            needsNostrFetch = cleanBaseUrl.isEmpty() && hasNostr
+            needsNostrFetch = cleanBaseUrl.isEmpty() && hasNostr,
+            requiresOtp = requiresOtp
         )
     }
 
@@ -168,7 +172,9 @@ object PairingParser {
         val apiKey = uri.getQueryParameter("key")?.trim()
             ?: uri.getQueryParameter("apiKey")?.trim()
             ?: ""
-        if (apiKey.isEmpty()) {
+        val pairFlag = uri.getQueryParameter("pair")?.trim()
+        val requiresOtp = pairFlag == "1" || pairFlag.equals("true", ignoreCase = true) || apiKey.isEmpty()
+        if (apiKey.isEmpty() && !requiresOtp) {
             return PairingResult.Failure("Pairing URL is missing the 'key' query parameter.")
         }
 
@@ -190,7 +196,8 @@ object PairingParser {
         return PairingResult.Success(
             profile = profile,
             hasSshDetails = sshHost.isNotEmpty() && sshUser.isNotEmpty(),
-            needsNostrFetch = false
+            needsNostrFetch = false,
+            requiresOtp = requiresOtp
         )
     }
 

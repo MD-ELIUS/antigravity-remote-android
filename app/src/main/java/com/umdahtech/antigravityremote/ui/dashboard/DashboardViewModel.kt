@@ -286,6 +286,13 @@ class DashboardViewModel(
                         prefsStore?.saveLastActiveCwd(profileId, serverDir)
                     }
                 }
+                if (health.ok && health.protocolVersion < 2) {
+                    _uiState.update {
+                        it.copy(
+                            chatStatusBanner = "CLI update available: run 'npm install -g antigravity-remote-cli@latest' on PC."
+                        )
+                    }
+                }
             }
             apiClient.getGitStatus(".").onSuccess { git ->
                 _uiState.update {
