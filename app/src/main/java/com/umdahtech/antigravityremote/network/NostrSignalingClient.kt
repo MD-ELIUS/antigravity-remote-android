@@ -124,8 +124,8 @@ class NostrSignalingClient {
         val bestUrl = listOfNotNull(
             decrypted.tunnelUrl,
             decrypted.funnelUrl,
-            decrypted.tailscaleUrl,
-            decrypted.localUrl
+            decrypted.localUrl,
+            decrypted.tailscaleUrl
         ).map { it.trim().trimEnd('/') }.firstOrNull { it.isNotBlank() }
 
         if (bestUrl == null) {

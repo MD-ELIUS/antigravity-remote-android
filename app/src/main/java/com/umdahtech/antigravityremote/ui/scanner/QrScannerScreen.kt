@@ -133,19 +133,43 @@ fun QrScannerScreen(
         otpError = null
         otpBusy = true
         scope.launch {
-            pairingApiClient.requestPairingCode(resolvedProfile.baseUrl, otpDeviceName.ifBlank { "Android App" })
-                .onSuccess { res ->
+            val candidates = listOf(
+                resolvedProfile.tunnelUrl,
+                resolvedProfile.funnelUrl,
+                resolvedProfile.localUrl,
+                resolvedProfile.tailscaleUrl,
+                resolvedProfile.baseUrl
+            ).map { it.trim().trimEnd('/') }
+                .filter { it.isNotBlank() }
+                .distinct()
+
+            var lastError: Throwable? = null
+            var matched = false
+            for (candidateUrl in candidates) {
+                val attempt = pairingApiClient.requestPairingCode(
+                    candidateUrl,
+                    otpDeviceName.ifBlank { "Android App" }
+                )
+                if (attempt.isSuccess) {
+                    val res = attempt.getOrThrow()
+                    pendingOtpProfile = resolvedProfile.copy(baseUrl = candidateUrl)
                     otpBusy = false
                     if (res.ok && res.challengeId.isNotBlank()) {
                         otpChallengeId = res.challengeId
                     } else {
                         otpError = res.error.ifBlank { "Failed to request code." }
                     }
+                    matched = true
+                    break
+                } else {
+                    lastError = attempt.exceptionOrNull()
                 }
-                .onFailure { err ->
-                    otpBusy = false
-                    otpError = err.message ?: "Unable to reach PC server."
-                }
+            }
+
+            if (!matched) {
+                otpBusy = false
+                otpError = lastError?.message ?: "Unable to reach PC server."
+            }
         }
     }
     val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }

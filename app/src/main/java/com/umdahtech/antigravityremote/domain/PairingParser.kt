@@ -88,7 +88,7 @@ object PairingParser {
         val localUrl = payload.localUrl?.trim()?.let { normalizeBaseUrl(it.substringBefore("?")) }.orEmpty()
         val rawFallbackUrl = (payload.url ?: payload.baseUrl)?.trim().orEmpty()
 
-        val preferredDirectUrl = listOf(tunnelUrl, funnelUrl, tailscaleUrl, localUrl, rawFallbackUrl)
+        val preferredDirectUrl = listOf(tunnelUrl, funnelUrl, localUrl, tailscaleUrl, rawFallbackUrl)
             .firstOrNull { it.isNotBlank() }
             .orEmpty()
 
